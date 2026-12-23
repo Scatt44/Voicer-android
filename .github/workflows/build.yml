@@ -1,1 +1,54 @@
-
+name: APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: APK
+        run: |
+          mkdir -p p/app/src/main/java/lt/voicer
+          cp app.gradle p/app/build.gradle
+          cp CMakeLists.txt jni.cpp p/app/
+          cp AndroidManifest.xml p/app/src/main/
+          cp MainActivity.java p/app/src/main/java/lt/voicer/
+          cat > p/settings.gradle <<'G'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          G
+          echo "plugins { id 'com.android.application' version '8.5.2' apply false }" > p/build.gradle
+          gradle -p p assembleDebug
+          cp p/app/build/outputs/apk/debug/app-debug.apk Voicer.apk
+      - name: Modelis
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers huggingface_hub numpy
+          git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp w
+          git clone --depth 1 https://github.com/openai/whisper oa
+          python - <<'P'
+          import json, shutil
+          from huggingface_hub import snapshot_download, hf_hub_download
+          snapshot_download('sachmatkris/agirdi', local_dir='m', allow_patterns=['*.json','*.safetensors'])
+          for f in ['vocab.json','added_tokens.json']:
+              shutil.copy(hf_hub_download('openai/whisper-large-v3-turbo', f), 'm/'+f)
+          c = json.load(open('m/config.json'))
+          c.setdefault('max_length', 448)
+          json.dump(c, open('m/config.json','w'))
+          P
+          mkdir out
+          python w/models/convert-h5-to-ggml.py m oa out
+          cmake -S w -B wb -DCMAKE_BUILD_TYPE=Release
+          cmake --build wb -j4 --target quantize
+          wb/bin/quantize out/ggml-model.bin agirdi-q5.bin q5_0
+      - name: Paskelbti
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view latest || gh release create latest --title Voicer --notes APK
+          gh release upload latest Voicer.apk agirdi-q5.bin --clobber
