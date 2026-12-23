@@ -21,6 +21,7 @@ Java_lt_voicer_MainActivity_run(JNIEnv *env, jclass, jfloatArray audio) {
     w.no_timestamps = true;
     w.print_progress = false;
     jsize n = env->GetArrayLength(audio);
+    w.audio_ctx = std::min(1500, std::max(768, (int)(n / 320) + 128));
     jfloat *a = env->GetFloatArrayElements(audio, nullptr);
     int rc = whisper_full(ctx, w, a, n);
     env->ReleaseFloatArrayElements(audio, a, JNI_ABORT);
