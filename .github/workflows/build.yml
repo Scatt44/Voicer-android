@@ -11,13 +11,29 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
+      - name: Skyrybos modelis
+        run: |
+          pip install huggingface_hub sentencepiece
+          python - <<'P'
+          import glob, os, shutil, sentencepiece as spm
+          from huggingface_hub import snapshot_download
+          d = snapshot_download('1-800-BAD-CODE/punct_cap_seg_47_language', allow_patterns=['*.onnx','*.model'])
+          a = 'p/app/src/main/assets'
+          os.makedirs(a, exist_ok=True)
+          shutil.copy(glob.glob(d + '/*.onnx')[0], a + '/punct.onnx')
+          sp = spm.SentencePieceProcessor(model_file=glob.glob(d + '/*.model')[0])
+          with open(a + '/vocab.tsv', 'w', encoding='utf-8') as f:
+              f.write(f'{sp.bos_id()}\t{sp.eos_id()}\t{sp.unk_id()}\n')
+              for i in range(sp.get_piece_size()):
+                  f.write(f'{sp.id_to_piece(i)}\t{sp.get_score(i)}\n')
+          P
       - name: APK
         run: |
           mkdir -p p/app/src/main/java/lt/voicer
           cp app.gradle p/app/build.gradle
           cp CMakeLists.txt jni.cpp p/app/
           cp AndroidManifest.xml p/app/src/main/
-          cp MainActivity.java p/app/src/main/java/lt/voicer/
+          cp MainActivity.java Punct.java p/app/src/main/java/lt/voicer/
           cat > p/settings.gradle <<'G'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
