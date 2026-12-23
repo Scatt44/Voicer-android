@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
     EditText text;
     Button record;
     volatile boolean recording;
+    Punct punct;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -39,6 +40,7 @@ public class MainActivity extends Activity {
         root.addView(text, new LinearLayout.LayoutParams(-1, 0, 1));
         record = button(root, "● Įrašyti", v -> toggle());
         record.setEnabled(false);
+        button(root, "Ištaisyti tekstą", this::fixText);
         button(root, "Kopijuoti", v -> ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
                 .setPrimaryClip(ClipData.newPlainText("Voicer", text.getText())));
         button(root, "Išvalyti", v -> text.setText(""));
@@ -94,6 +96,25 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             say("Klaida: " + e.getMessage());
         }
+    }
+
+    void fixText(View v) {
+        String old = text.getText().toString();
+        if (old.trim().isEmpty()) return;
+        v.setEnabled(false);
+        new Thread(() -> {
+            try {
+                if (punct == null) punct = new Punct(this);
+                String fixed = punct.fix(old);
+                runOnUiThread(() -> {
+                    // jei tekstas tuo metu pasikeitė, jo neperrašome
+                    if (text.getText().toString().equals(old)) text.setText(fixed);
+                });
+            } catch (Exception e) {
+                say("Klaida: " + e.getMessage());
+            }
+            runOnUiThread(() -> v.setEnabled(true));
+        }).start();
     }
 
     void toggle() {
